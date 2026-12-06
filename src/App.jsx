@@ -13,6 +13,7 @@ import Inflows    from './components/Inflows';
 import Emergency  from './components/Emergency';
 import Tax        from './components/Tax';
 import Liabilities from './components/Liabilities';
+import { applyVests } from './components/VestSchedule';
 
 // ── Migrate stored data to latest SEED version ────────────────────────────────
 const migrate = (saved) => {
@@ -46,7 +47,7 @@ export default function App() {
     (async () => {
       try {
         const saved = await loadData();
-        if (saved) setData(migrate(saved));
+        if (saved) setData(applyVests(migrate(saved)));
       } catch (e) {
         console.error('Load failed:', e);
         // Continue with SEED data — app still works offline

@@ -96,6 +96,52 @@ const VEST_SCHEDULE = [
   { grant:'FY27-NOV26', date:'2030-09-15', shares:45,  vested:false },
 ];
 
+// ── Vest ledger: which vests are counted in Total Wealth ─────────────────────
+// Vests up to 6 Dec 2026 were already used elsewhere, so they are never added.
+// Every later vest is added to the NTNX holding once, on its vest date, at the
+// NTNX price of that day (as cost basis). Selling is still done with 💰 Sell.
+export const VEST_LEDGER_BASELINE = '2026-12-06';
+
+export function applyVests(data) {
+  if (!data || !Array.isArray(data.usHoldings)) return data;
+  const idx = data.usHoldings.findIndex(h => h.ticker === 'NTNX');
+  if (idx < 0) return data;
+
+  const byDate = {};
+  VEST_SCHEDULE.forEach(v => { byDate[v.date] = (byDate[v.date] || 0) + v.shares; });
+  const dates = Object.keys(byDate).sort();
+
+  let ledger = data.ntnxVestLedger;
+  let h = { ...data.usHoldings[idx] };
+  let changed = false;
+
+  if (!ledger) {
+    // First run: start from zero held shares; mark all vests up to the baseline as used
+    ledger = { applied: dates.filter(d => d <= VEST_LEDGER_BASELINE), log: [] };
+    h.shares = 0;
+    changed = true;
+  }
+
+  const applied = new Set(ledger.applied);
+  const price = (data.usPrices || {}).NTNX || 0;
+  const log = [...(ledger.log || [])];
+  dates.forEach(d => {
+    if (applied.has(d) || d > TODAY_KEY) return;
+    const n = byDate[d];
+    const old = h.shares || 0;
+    const cost = price > 0 ? price : (h.avgCost || 0);
+    h.avgCost = old + n > 0 ? ((old * (h.avgCost || 0)) + n * cost) / (old + n) : h.avgCost;
+    h.shares = old + n;
+    applied.add(d);
+    log.push({ date: d, shares: n, price: cost, addedOn: TODAY_KEY });
+    changed = true;
+  });
+
+  if (!changed) return data;
+  const usHoldings = data.usHoldings.map((x, i) => (i === idx ? h : x));
+  return { ...data, usHoldings, ntnxVestLedger: { applied: [...applied].sort(), log } };
+}
+
 // Merge vests on same date across grants
 function mergedSchedule() {
   const map = {};
@@ -517,6 +563,7 @@ export default function VestSchedule({ ntnxPrice, usdInr, esppContributions = []
       </div>
 
       <div style={{ fontSize:10, color:T.dim, marginTop:12, lineHeight:1.6 }}>
+        📌 Total Wealth counts only vested shares from 15 Dec 2026 onward — each vest is added to your NTNX holding on its vest date; unvested shares are not counted.<br/>
         💡 RSU vests are taxed as perquisite income in India at FMV on vest date.
         Values above are estimates at current NTNX price — actual vest value depends on price on vest date.
       </div>

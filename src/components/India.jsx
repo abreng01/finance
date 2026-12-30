@@ -305,6 +305,20 @@ export default function IndiaPage({ data, setData }) {
       units:parseFloat(form.units)||0,invested:parseFloat(form.invested)||0,
       currentValue:parseFloat(form.currentValue)||0,
       schemeCode:form.schemeCode||"",currentNav:0};
+    if (form.type==="RD") {
+      // RD details — previously dropped on save
+      Object.assign(entry, {
+        monthlyInstalment: parseFloat(form.monthlyInstalment)||0,
+        rate:              parseFloat(form.rate)||0,
+        totalInstalments:  parseInt(form.totalInstalments)||0,
+        instalmentsPaid:   parseInt(form.instalmentsPaid)||0,
+        maturityDate:      form.maturityDate||"",
+        maturityAmount:    parseFloat(form.maturityAmount)||0,
+      });
+      // The RD form has no invested/current fields: both = instalments paid so far
+      entry.invested     = entry.monthlyInstalment*entry.instalmentsPaid;
+      entry.currentValue = entry.monthlyInstalment*entry.instalmentsPaid;
+    }
     const newH=editId?indiaHoldings.map(h=>h.id===editId?{...h,...entry}:h):[...indiaHoldings,{id:"i"+Date.now(),...entry}];
     upd({indiaHoldings:newH}); setShowEdit(false);
   };
